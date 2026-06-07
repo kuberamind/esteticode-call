@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Esteticode — голосовые ассистенты (тест)</title>
+  <style>
+    :root { --bg:#0b1020; --card:#141b2e; --line:#27304a; --accent:#22c1a4; --accent2:#19a98f;
+            --text:#eef2f8; --muted:#9aa6bd; --danger:#e5484d; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+           background: radial-gradient(1200px 600px at 50% -10%, #16203b, var(--bg)); color:var(--text);
+           min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:28px 16px 48px; }
+    .wrap { width:100%; max-width:560px; }
+    h1 { font-size:22px; margin:6px 0 2px; text-align:center; }
+    .sub { color:var(--muted); text-align:center; margin:0 0 22px; font-size:14px; }
+    .label { font-size:13px; color:var(--muted); margin:18px 0 10px; text-transform:uppercase; letter-spacing:.5px; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .mgr { background:var(--card); border:2px solid var(--line); border-radius:16px; padding:16px;
+           cursor:pointer; transition:.15s; text-align:left; }
+    .mgr:hover { border-color:#3a4a6b; }
+    .mgr.sel { border-color:var(--accent); box-shadow:0 0 0 3px rgba(34,193,164,.18); }
+    .mgr .nm { font-size:18px; font-weight:700; }
+    .mgr .ds { color:var(--muted); font-size:13px; margin-top:4px; }
+    .avatar { width:42px; height:42px; border-radius:50%; background:linear-gradient(135deg,var(--accent),#3b82f6);
+              display:flex; align-items:center; justify-content:center; font-weight:700; font-size:18px; margin-bottom:10px; }
+    .callbtn { margin-top:26px; width:100%; padding:18px; font-size:18px; font-weight:700; border:none;
+               border-radius:16px; cursor:pointer; color:#04201b; background:var(--accent); transition:.15s; }
+    .callbtn:hover { background:var(--accent2); }
+    .callbtn.hang { background:var(--danger); color:#fff; }
+    .callbtn:disabled { opacity:.5; cursor:not-allowed; }
+    .status { text-align:center; margin-top:16px; min-height:22px; font-weight:600; color:var(--muted); }
+    .pulse { color:var(--accent); }
+    .log { margin-top:18px; background:#0e1424; border:1px solid var(--line); border-radius:14px; padding:12px;
+           max-height:240px; overflow-y:auto; font-size:14px; white-space:pre-wrap; display:none; }
+    .log .you { color:#7cc4ff; }
+    .foot { color:var(--muted); font-size:12px; text-align:center; margin-top:24px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Esteticode · голосовые ассистенты</h1>
+    <p class="sub">Выберите менеджера и нажмите «Позвонить». Говорите по-русски.</p>
+
+    <div class="label">1. Выберите менеджера</div>
+    <div class="grid" id="managers"></div>
+
+    <div class="label">2. Звоните</div>
+    <button class="callbtn" id="callbtn" disabled>📞 Позвонить</button>
+    <div class="status" id="status">Выберите менеджера выше</div>
+    <div class="log" id="log"></div>
+
+    <div class="foot">Тестовый стенд. Разрешите доступ к микрофону при звонке.</div>
+  </div>
+
+  <script type="module">
+    import Vapi from "https://esm.sh/@vapi-ai/web@latest";
+
+    const PUBLIC_KEY = "1ce1a369-7b42-4a86-a17c-1c45f91b6fa9";
+    const MANAGERS = [
+      { id:"fb51218a-8e76-4096-acc6-d47e8dd02df9", name:"Валерия", desc:"глубокий, спокойный голос" },
+      { id:"d0b4e1b6-3e2b-4755-a580-23d0d9f902ef", name:"Алиса",   desc:"уверенный, энергичный" },
+      { id:"adc0a70d-89c5-4c36-8321-4f925e6fc59e", name:"Анна",    desc:"мягкий, дружелюбный" },
+      { id:"a798b62c-9521-4990-91e4-d98e42a9a50d", name:"Ирина",   desc:"тёплый, бережный" },
+    ];
+
+    const vapi = new Vapi(PUBLIC_KEY);
+    let selected = null;
+    let inCall = false;
+
+    const grid = document.getElementById("managers");
+    const btn = document.getElementById("callbtn");
+    const statusEl = document.getElementById("status");
+    const logEl = document.getElementById("log");
+    const setStatus = (s, cls) => { statusEl.textContent = s; statusEl.className = "status " + (cls||""); };
+    const log = (m, cls) => {
+      logEl.style.display = "block";
+      const s = document.createElement("span");
+      if (cls) s.className = cls;
+      s.textContent = m + "\n";
+      logEl.appendChild(s); logEl.scrollTop = logEl.scrollHeight;
+    };
+
+    MANAGERS.forEach(m => {
+      const el = document.createElement("div");
+      el.className = "mgr";
+      el.innerHTML = `<div class="avatar">${m.name[0]}</div><div class="nm">${m.name}</div><div class="ds">${m.desc}</div>`;
+      el.onclick = () => {
+        if (inCall) return;
+        selected = m;
+        document.querySelectorAll(".mgr").forEach(x => x.classList.remove("sel"));
+        el.classList.add("sel");
+        btn.disabled = false;
+        setStatus("Готово — нажмите «Позвонить» (" + m.name + ")");
+      };
+      grid.appendChild(el);
+    });
+
+    btn.onclick = async () => {
+      if (inCall) { vapi.stop(); return; }
+      if (!selected) return;
+      setStatus("Соединение…", "pulse");
+      try { await vapi.start(selected.id); }
+      catch (e) { setStatus("Ошибка: " + (e.message || e)); }
+    };
+
+    vapi.on("call-start", () => {
+      inCall = true; btn.textContent = "⏹ Завершить"; btn.classList.add("hang");
+      setStatus("Разговор идёт — говорите", "pulse");
+    });
+    vapi.on("call-end", () => {
+      inCall = false; btn.textContent = "📞 Позвонить"; btn.classList.remove("hang");
+      setStatus("Звонок завершён");
+    });
+    vapi.on("speech-start", () => setStatus("Менеджер говорит…", "pulse"));
+    vapi.on("speech-end",   () => setStatus("Слушаю вас…", "pulse"));
+    vapi.on("message", (m) => {
+      if (m.type === "transcript" && m.transcriptType === "final") {
+        if (m.role === "user") log("Вы: " + m.transcript, "you");
+        else log((selected ? selected.name : "Менеджер") + ": " + m.transcript);
+      }
+    });
+    vapi.on("error", (e) => setStatus("Ошибка: " + (e?.error?.message || JSON.stringify(e))));
+  </script>
+</body>
+</html>
